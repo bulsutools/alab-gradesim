@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "ALAB Grade Tools",
+  "version": "0.1.0",
+  "description": "Adds weighted GWA, a term breakdown, subject search, class schedule export, and CSV or JSON export to the ALAB SMS grades page.",
+  "permissions": ["storage"],
+  "host_permissions": ["https://alabsms-server.bulsu.edu.ph/*"],
+  "content_scripts": [
+    {
+      "matches": ["https://alabsms.bulsu.edu.ph/grades*"],
+      "js": ["content.js"],
+      "css": ["styles.css"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "alab-grade-tools@bulsu.local",
+      "strict_min_version": "115.0"
+    }
+  }
+}
