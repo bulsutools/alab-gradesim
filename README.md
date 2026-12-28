@@ -41,6 +41,9 @@ extension/
   icons/       16, 32, 48 and 128 px icons
   build.sh     copies src and the right manifest into dist/<browser>/
   *.test.js    node self-checks
+alab-grade-tools/
+  Vendored archive of the superseded DOM-scraping ALAB extension; not built
+  by build.sh. See alab-grade-tools/README.md.
 ```
 
 The web app lives in [bulsutools/gradesim-website](https://github.com/bulsutools/gradesim-website).
