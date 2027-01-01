@@ -33,18 +33,37 @@ let removals = {};
 // remain the fallback for students without live curriculum data.
 let alabCurriculum = null;
 
-// The curriculum the What if tab and pickers should use: live ALAB SMS data
-// when we have it, else the bundled UPLB program the student picked.
+// The curriculum the What if tab and pickers should use: the student's real
+// ALAB SMS curriculum. The bundled UPLB programs stay only for the upstream
+// test suite and are never offered to BulSU students.
+const EMPTY_CURRICULUM = {
+  code: '', name: 'your program', college: '', collegeName: '', available: false,
+  majorCourses: [], requiredCodes: [], geCoursesRequired: 0, hkCoursesRequired: 0, nstpCoursesRequired: 0,
+};
 function currentCurriculum() {
-  return alabCurriculum || getCurrentCurriculum();
+  return alabCurriculum || EMPTY_CURRICULUM;
 }
 
 // The catalog for enrichCourses: the live per-student one when present.
 function currentCatalog() {
-  return (alabCurriculum && alabCurriculum.catalog) || UPLB_CATALOG;
+  return (alabCurriculum && alabCurriculum.catalog) || {};
 }
 
-const NON_NUMERIC_GRADES = ['S', 'U', 'INC', 'DRP', 'W', 'P', 'DFG'];
+const NON_NUMERIC_GRADES = ['S', 'U', 'INC', 'DRP', 'UD', 'W', 'P', 'DFG'];
+// ALAB's FDA (failure due to absences) counts as 5.00 in the GWA.
+function gradeNumber(raw) {
+  const s = String(raw ?? '').toUpperCase().trim();
+  if (s === 'FDA') return 5;
+  const n = parseFloat(s);
+  return isNaN(n) ? NaN : n;
+}
+// BulSU honors and scholar lists need at least 2.00 in every subject and no unresolved INC/failing grade.
+function hasGradeBelowHonorFloor(courses) {
+  return courses.some(c => {
+    const s = String(c.grade || '').toUpperCase().trim();
+    return s === 'INC' || s === 'FDA' || s === 'UD' || gradeNumber(s) > 2;
+  });
+}
 // PE, HK and NSTP aren't in the GWA. The prefix must end the department
 // token (space, digit, hyphen or end) so "PE13" and "NSTP11" count but
 // "PEd 101" doesn't.
@@ -156,23 +175,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     programSelect.disabled = true;
     $('programLabel').textContent = 'Your program';
   } else {
-    const known = UPLB_PROGRAMS[savedProgram.selectedProgram] ? savedProgram.selectedProgram : null;
-    fillProgramSelect(programSelect, known);
-    if (known) selectProgram(known);
-    else {
-      document.body.classList.add('needs-program');
-      $('programLabel').textContent = 'Pick your program to start';
-    }
-
-    programSelect.addEventListener('change', (e) => {
-      const programCode = e.target.value;
-      selectProgram(programCode);
-      chrome.storage.local.set({ selectedProgram: programCode });
-      document.body.classList.remove('needs-program');
-      $('programLabel').textContent = 'Your program';
-      programSelect.querySelector('option[value=""]')?.remove();
-      if (window.gradesData) displayRemaining();
-    });
+    programSelect.replaceChildren(h('option', { value: '', disabled: true, selected: true }, 'Open ALAB SMS and refresh to load your curriculum'));
+    programSelect.disabled = true;
+    document.body.classList.add('needs-program');
+    $('programLabel').textContent = 'Open ALAB SMS and refresh';
   }
   // Track and specialization pickers follow whichever curriculum is active.
   updateTrackOptionsUI();
@@ -377,7 +383,7 @@ function renderSpecializationCourses(passed = new Set()) {
         ? `Take ${pool.slots.length} of these ${pool.courses.length}.`
         : `Take all ${pool.courses.length}.`),
       pool.courses.map(code => {
-        const entry = UPLB_CATALOG[code] || rows.get(code);
+        const entry = currentCatalog()[code] || rows.get(code);
         return courseRow({
           code,
           title: entry && entry.title.replace(/\.$/, ''),
@@ -528,7 +534,7 @@ function displayGradesData(courses) {
 function carriedGrade(course, courses) {
   const code = normalizeCourseCode(course.courseCode);
   if (String(course.grade || '').toUpperCase().trim() !== 'S' || !/ (190|200[A-Z]?)$/.test(code)) return null;
-  const final = courses.map(c => normalizeCourseCode(c.courseCode) === code ? parseFloat(c.grade) : NaN).findLast(g => g >= 1 && g <= 3);
+  const final = courses.map(c => normalizeCourseCode(c.courseCode) === code ? gradeNumber(c.grade) : NaN).findLast(g => g >= 1 && g <= 3);
   return final ?? null;
 }
 
@@ -554,7 +560,7 @@ function calculateGWA(courses, excludedIds = new Set()) {
 
     // NSTP, HK and PE aren't in the GWA.
     if (NON_GWA_PREFIX.test(courseCode.trim())) {
-      if (gradeStr === 'INC' || parseFloat(gradeStr) > 3) holds.add(semKey);
+      if (gradeStr === 'INC' || gradeStr === 'FDA' || gradeStr === 'UD' || gradeNumber(gradeStr) > 3) holds.add(semKey);
       return;
     }
 
@@ -588,7 +594,7 @@ function calculateGWA(courses, excludedIds = new Set()) {
     }
 
     // Skip courses without valid numeric grades
-    const grade = carried ?? parseFloat(course.grade);
+    const grade = carried ?? gradeNumber(course.grade);
     if (isNaN(grade) || grade < 1.0 || grade > 5.0) {
       return;
     }
@@ -624,19 +630,26 @@ function calculateGWA(courses, excludedIds = new Set()) {
 }
 
 const STANDING = {
-  warning: "That puts your scholastic standing at risk. Check your college's rules.",
-  probation: 'That puts you on probation next sem, and your Dean may limit your load. Passing more than half your units next sem lifts it.',
-  dropped: 'That can affect your standing. Talk to your College Secretary about readmission.',
-  barred: 'That can affect readmission. Talk to your College Secretary soon.'
+  warning: 'A failing grade in one subject means a warning from your Dean (BulSU Student Handbook, Academic Delinquency).',
+  restricted: 'Two dropped or failing subjects mean you cannot enroll the requisite subjects next sem.',
+  probation: 'Three or more failing subjects (under 50% of your load) puts you on probation next sem with a reduced load.',
+  dropped: 'Failing 50-75% of your subjects means you may be asked to shift to another course.',
+  barred: 'Failing more than 75% of your subjects (or 50%+ while on probation) means you may be disqualified from continuing.'
 };
 
 function displayHonorStatus(gwa, totalUnits) {
-  // Nothing graded yet, or not on any honor track: show nothing.
-  const kind = !totalUnits ? null : gwa <= 1.20 ? 'summa' : gwa <= 1.45 ? 'magna' : gwa <= 1.75 ? 'cum' : null;
-  const light = kind ? lightSems(window.gradesData?.courses || []) : [];
-  const standing = standingFor(window.gradesData?.courses || []);
+  const courses = window.gradesData?.courses || [];
+  const lowGrade = gwa > 0 && gwa <= 1.75 && hasGradeBelowHonorFloor(courses);
+  const kind = !totalUnits || lowGrade ? null : gwa <= 1.20 ? 'summa' : gwa <= 1.45 ? 'magna' : gwa <= 1.75 ? 'cum' : null;
+  const light = kind ? lightSems(courses) : [];
+  const standing = standingFor(courses);
+  const program = currentCurriculum();
+  const passedUnits = window.gradesData?.completedCourses?.reduce((sum, c) => sum + (c.units || 0), 0) || 0;
+  const unitsShort = program && program.totalUnitsRequired ? passedUnits < 0.75 * program.totalUnitsRequired : false;
   $('honorStatus').replaceChildren(honorBadge(kind) || '',
-    ...(standing ? [h('p', { class: 'hint' }, `${standing.low} of ${standing.units} units in ${standing.label} got grades below 3.00. ${STANDING[standing.level]}`)] : []),
+    ...(lowGrade ? [h('p', { class: 'hint' }, 'Latin honors need at least 2.00 in every subject; one of your grades is below that.')] : []),
+    ...(unitsShort ? [h('p', { class: 'hint' }, `Latin honors need at least 75% of the program's units completed (${passedUnits} of ${program.totalUnitsRequired} so far).`)] : []),
+    ...(standing ? [h('p', { class: 'hint' }, `${standing.failed} of ${standing.total} subjects in ${standing.label} failed. ${STANDING[standing.level]}`)] : []),
     ...(light.length ? [h('p', { class: 'hint' }, `${light.map(s => `${s.label} had ${s.units} units`).join(', and ')}. Latin honors need at least 15 units each sem, or the checklist's load when it's lower, unless your college accepted a reason such as health.`)] : []));
 }
 
@@ -649,7 +662,7 @@ function gradeDisplay(course) {
     if (gradeStr === 'U') return { text: gradeStr, cls: 'unsatisfactory', icon: 'x', failed: true };
     return { text: gradeStr, cls: 'other-grade', icon: 'alert' };
   }
-  const grade = parseFloat(course.grade);
+  const grade = gradeNumber(course.grade);
   if (isNaN(grade)) return { text: gradeStr, cls: 'other-grade', icon: 'alert' };
   if (grade >= 5.00) return { text: grade.toFixed(2), cls: 'failed', icon: 'x', failed: true };
   if (grade > 3.00) return { text: grade.toFixed(2), cls: 'other-grade', icon: 'alert' };
@@ -701,12 +714,15 @@ function displayGradesList(gradesBySemester, allCourses, holds = new Set()) {
     const groupGWA = calculateGroupGWA(courses);
     if (courses.some(c => holds.has(semKeyOf(c)))) groupGWA.hasFailOrInc = true;
 
-    // Scholar lists need 15 academic units (HK and NSTP don't count) and no
-    // 5.00, 4.00 or INC in any course, HK and NSTP included.
+    // BulSU Gold Gear lists need 2nd year+, 15 academic units, no grade below
+    // 2.00 in any subject, and no failing/4.00/INC in any course.
     let scholar = null;
-    if (groupGWA.gwa > 0 && groupGWA.totalUnits >= 15 && !groupGWA.hasFailOrInc) {
-      if (groupGWA.gwa <= 1.45) scholar = 'university';
-      else if (groupGWA.gwa <= 1.75) scholar = 'college';
+    const termCourses = currentView === 'year' ? courses : allCourses.filter(c => semKeyOf(c) === groupKey);
+    const yearLevel = alabCurriculum && alabCurriculum.student && alabCurriculum.student.year_level;
+    const lowGrade = hasGradeBelowHonorFloor(termCourses);
+    if (yearLevel !== 1 && groupGWA.gwa > 0 && groupGWA.totalUnits >= 15 && !groupGWA.hasFailOrInc && !lowGrade && !courses.some(c => holds.has(semKeyOf(c)))) {
+      if (groupGWA.gwa <= 1.20) scholar = 'president';
+      else if (groupGWA.gwa <= 1.75) scholar = 'dean';
     }
 
     return h('details', {
@@ -724,7 +740,7 @@ function displayGradesList(gradesBySemester, allCourses, holds = new Set()) {
         const courseId = courseIdOf(course);
         const isExcluded = excludedCourses.has(courseId);
         const g = gradeDisplay(course);
-        const counts = !course.isNonNumeric && !isNaN(parseFloat(course.grade));
+        const counts = !course.isNonNumeric && !isNaN(gradeNumber(course.grade));
         const code = course.courseCode || course.code;
         const carried = carriedGrade(course, allCourses);
         return courseRow({
@@ -757,7 +773,7 @@ function calculateGroupGWA(courses) {
     if (excludedCourses.has(courseIdOf(course))) return;
 
     if ((course.grade || '').toString().toUpperCase().trim() === 'INC') hasFailOrInc = true;
-    const grade = parseFloat(course.grade);
+    const grade = gradeNumber(course.grade);
     if (isNaN(grade) || grade < 1.0 || grade > 5.0) return;
     if (grade > 3.0) hasFailOrInc = true;
 
@@ -895,7 +911,7 @@ function removalPicker(course) {
       const again = document.querySelector(`.removal-select[data-removal="${CSS.escape(key)}"]`);
       if (again) again.focus();
     },
-  }, option('', 'Not removed yet, 5.00 after a year'), option('pass', 'Passed removal, 3.00'), option('fail', 'Failed removal, 5.00'));
+  }, option('', 'Not removed yet (resolve within 2 weeks, else 5.00)'), option('pass', 'Passed removal, 3.00'), option('fail', 'Failed removal, 5.00'));
   select.value = removals[key] || '';
   return select;
 }
@@ -1018,7 +1034,7 @@ function generateWrappedData(courses) {
     const gradeStr = (course.grade || '').toString().toUpperCase().trim();
     distinct.add(gradeStr);
     if (NON_NUMERIC_GRADES.includes(gradeStr)) return;
-    const g = parseFloat(course.grade);
+    const g = gradeNumber(course.grade);
     const u = course.units || 0;
     if (isNaN(g) || g < 1 || g > 5 || !u) return;
     const name = course.term || `${course.academicYear} - ${course.semester}`;
@@ -1076,9 +1092,10 @@ function generateThisSemPanel(data, courses, pick = data.semList.length - 1) {
   const inSem = courses.filter(c => semKeyOf(c) === sem.name);
   const taken = inSem.filter(c => !NON_GWA_PREFIX.test((c.courseCode || '').trim()));
   const group = calculateGroupGWA(taken);
-  const held = inSem.some(c => NON_GWA_PREFIX.test((c.courseCode || '').trim()) && ((c.grade || '').toString().toUpperCase().trim() === 'INC' || parseFloat(c.grade) > 3));
-  const scholar = !held && !group.hasFailOrInc && group.totalUnits >= 15
-    ? (group.gwa <= 1.45 ? 'University Scholar' : group.gwa <= 1.75 ? 'College Scholar' : null) : null;
+  const held = inSem.some(c => NON_GWA_PREFIX.test((c.courseCode || '').trim()) && ((c.grade || '').toString().toUpperCase().trim() === 'INC' || gradeNumber(c.grade) > 3));
+  const yearLevel = alabCurriculum && alabCurriculum.student && alabCurriculum.student.year_level;
+  const scholar = yearLevel !== 1 && !held && !group.hasFailOrInc && !hasGradeBelowHonorFloor(inSem) && group.totalUnits >= 15
+    ? (group.gwa <= 1.20 ? "President's List" : group.gwa <= 1.75 ? "Dean's List" : null) : null;
   const g = sem.gwa;
   const title = scholar || (g <= 1.75 ? 'Uno-heavy sem'
     : g <= 2.0 ? 'Solid sem'

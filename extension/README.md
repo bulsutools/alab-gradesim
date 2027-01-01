@@ -20,8 +20,6 @@ Source for the ALAB GradeSim browser extension. Start with the [main README](../
 
 It skips the automatic fetch when `fetchedAt` is under an hour old. The popup's Refresh button sends `{ type: 'FETCH_GRADES', force: true }` to the open portal tab, which fetches right away and replies with `{ ok, lastError, fetchedAt }`.
 
-`src/content.js` is the legacy path for UPLB's AMIS portal (`amis.uplb.edu.ph`). It reads the AMIS login token from the page's `localStorage` and calls `https://api-amis.uplb.edu.ph/api/students/grades?summarize=true`, storing the same `gradesData` shape with `portal: 'amis'` and `lastError: 'amis-error'` on failure.
-
 Other keys: `selectedProgram`, `selectedTracks`, `selectedSpecializations` (program code to specialization key), `excludedCourses`, `substitutions`, `customCourseStatus`, `removals` (`<termId>:<code>` to `pass` or `fail` for a 4.00), `plannerPins`, `plannerPetitions`, `plannerOptions`, `theme`, `termsAccepted`, `newGrades` (grades the portal added or changed since the popup last opened, shown as the toolbar badge). Export JSON writes all of them plus `schemaVersion`. Import restores all of them except `termsAccepted`, `lastError` and `newGrades`. `{ type: 'CLEAR_DATA' }` to the background script clears everything.
 
 ## Permissions
@@ -30,7 +28,6 @@ Other keys: `selectedProgram`, `selectedTracks`, `selectedSpecializations` (prog
 | --- | --- |
 | `storage` | Keeps grades and settings on your device |
 | `alabsms.bulsu.edu.ph`, `alabsms-server.bulsu.edu.ph` | Runs the ALAB SMS content script and lets it call the grades API |
-| `amis.uplb.edu.ph`, `api-amis.uplb.edu.ph` | Legacy AMIS content script, kept for students still on that portal |
 | `externally_connectable` / `bridge.js` | Lets gradesim.bulsu.tools ask for your grades when you press Import there |
 
 ## Build and test

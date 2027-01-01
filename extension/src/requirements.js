@@ -8,7 +8,7 @@ function gradeResult(raw) {
   const g = (raw == null ? '' : String(raw)).toUpperCase().trim();
   const n = parseFloat(g);
   if (g === 'S' || g === 'P' || (n >= 1 && n <= 3)) return 'passed';
-  if (n === 5 || g === 'F' || g === 'U') return 'failed';
+  if (n === 5 || g === 'F' || g === 'U' || g === 'FDA') return 'failed';
   if (!g) return 'nograde';
   return 'other';
 }
@@ -210,28 +210,44 @@ function lightSems(courses) {
   return [...sems.values()].sort((a, b) => a.abs - b.abs).slice(0, -1).filter(s => s.units < 15);
 }
 
-// Scholastic standing after the latest regular sem, from the share of academic
-// units with final grades below 3 (UPLB Academic Catalogue, Scholastic
-// Standing). Midyears, a 4.00 still open for removal, and INC, DRP and W are
-// left out.
+// Scholastic standing after the latest regular sem, from the BulSU Student
+// Handbook (Academic Delinquency): failing-subject counts, not unit share.
+// 1 failing subject = warning; 2 dropped/failed = cannot take requisites next
+// sem; 3+ but <50% = probation; 50-75% = suggested shift; >75% = disqualified.
+// Midyears and a 4.00 still open for removal are left out.
 function standingFor(courses) {
   const sems = new Map();
   courses.forEach(c => {
     const abs = amisTermToAbs(c.termId);
-    const n = parseFloat(c.grade);
-    if (abs == null || abs % 3 === 2 || /^(NSTP|HK|PE)\b/i.test((c.courseCode || '').trim()) || isNaN(n) || n === 4) return;
-    const sem = sems.get(abs) || { label: c.term, abs, units: 0, low: 0 };
-    sem.units += c.units || 0;
-    if (n > 3) sem.low += c.units || 0;
+    const raw = (c.grade || '').toString().toUpperCase().trim();
+    if (abs == null || abs % 3 === 2 || !raw || raw === 'INC') return;
+    const n = raw === 'FDA' ? 5 : parseFloat(raw);
+    if (n === 4) return;
+    const isDropped = raw === 'DRP' || raw === 'D';
+    const isFailed = raw === 'FDA' || raw === 'UD' || (!isNaN(n) && n > 3);
+    if (!isDropped && !isFailed && isNaN(n)) return;
+    const sem = sems.get(abs) || { label: c.term, abs, total: 0, failed: 0, dropped: 0 };
+    sem.total += 1;
+    if (isDropped) sem.dropped += 1;
+    else if (isFailed) sem.failed += 1;
     sems.set(abs, sem);
   });
-  const [last, prev] = [...sems.values()].filter(s => s.units > 0).sort((a, b) => b.abs - a.abs);
+  const ordered = [...sems.values()].filter(s => s.total > 0).sort((a, b) => a.abs - b.abs);
+  const last = ordered[ordered.length - 1];
   if (!last) return null;
-  const share = s => s.low / s.units;
-  const onProbation = prev && share(prev) >= 0.5 && share(prev) <= 0.75;
-  const p = share(last);
-  const level = p === 1 ? 'barred' : p > 0.75 || (onProbation && p >= 0.5) ? 'dropped' : p >= 0.5 ? 'probation' : p >= 0.25 ? 'warning' : null;
-  return level ? { ...last, level } : null;
+  const prev = ordered[ordered.length - 2];
+  const prevProbation = prev && prev.failed >= 3 && prev.failed / prev.total < 0.5;
+  const share = last.failed / last.total;
+  const droppedOrFailed = last.failed + last.dropped;
+  let level = null;
+  if (last.failed >= 1 || droppedOrFailed >= 1) {
+    if (last.failed > 0 && share > 0.75) level = 'barred';
+    else if (prevProbation && last.failed >= 2) level = share >= 0.5 ? 'barred' : 'dropped';
+    else if (last.failed >= 3) level = share >= 0.5 ? 'dropped' : 'probation';
+    else if (droppedOrFailed >= 2) level = 'restricted';
+    else level = 'warning';
+  }
+  return level ? { ...last, low: last.failed, units: last.total, level } : null;
 }
 
 if (typeof module !== 'undefined' && module.exports) {
