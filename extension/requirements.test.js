@@ -234,15 +234,21 @@ assert.deepStrictEqual(lightSems([
   assert.strictEqual(standingFor(semN(1251, 1)).level, 'warning');
   assert.strictEqual(standingFor(semN(1251, 2)).level, 'restricted');
   assert.strictEqual(standingFor(semN(1251, 3, 8)).level, 'probation');
+  assert.strictEqual(standingFor(semN(1251, 2, 4)).level, 'dropped');
   assert.strictEqual(standingFor(semN(1251, 3, 5)).level, 'dropped');
   assert.strictEqual(standingFor(semN(1251, 4, 5)).level, 'barred');
   assert.strictEqual(standingFor(semN(1251, 5, 5)).level, 'barred');
-  assert.strictEqual(standingFor([...semN(1242, 3, 8), ...semN(1251, 2, 5)]).level, 'dropped');
+  const esc = standingFor([...semN(1242, 3, 8), ...semN(1251, 2, 5)]);
+  assert.deepStrictEqual([esc.level, esc.reason], ['dropped', 'probation-escalation']);
   assert.strictEqual(standingFor([...semN(1242, 3, 8), ...semN(1251, 3, 5)]).level, 'barred');
+  assert.strictEqual(standingFor([...semN(1251, 0), sem(1251, 'S', 3, 'Y 1', 'DRP')]), null);
+  assert.strictEqual(standingFor([...semN(1251, 0), sem(1251, 'S', 3, 'Y 1', 'DRP'), sem(1251, 'S', 3, 'Y 2', 'DRP')]).level, 'restricted');
   const s = standingFor([...semN(1251, 0), sem(1253, 'Midyear', 3, 'M 1', '5.00'), sem(1251, 'S', 2, 'HK 12', '5.00'), sem(1251, 'S', 3, 'Y 1', 'INC'), sem(1251, 'S', 3, 'Y 2', '4.00')]);
   assert.deepStrictEqual([s.level, s.low, s.units], ['warning', 1, 6]);
   assert.strictEqual(standingFor([...semN(1251, 0), sem(1251, 'S', 3, 'Y 3', 'FDA')]).level, 'warning');
   assert.strictEqual(standingFor([...semN(1251, 0), sem(1251, 'S', 3, 'Y 3', 'UD')]).level, 'warning');
+  assert.strictEqual(gradeResult('UD'), 'failed');
+  assert.strictEqual(gradeResult('FDA'), 'failed');
 }
 
 // BS IE technical cognates and BA Comm majors take only their department lists.

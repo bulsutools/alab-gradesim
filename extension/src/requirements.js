@@ -8,7 +8,7 @@ function gradeResult(raw) {
   const g = (raw == null ? '' : String(raw)).toUpperCase().trim();
   const n = parseFloat(g);
   if (g === 'S' || g === 'P' || (n >= 1 && n <= 3)) return 'passed';
-  if (n === 5 || g === 'F' || g === 'U' || g === 'FDA') return 'failed';
+  if (n === 5 || g === 'F' || g === 'U' || g === 'FDA' || g === 'UD') return 'failed';
   if (!g) return 'nograde';
   return 'other';
 }
@@ -214,6 +214,7 @@ function lightSems(courses) {
 // Handbook (Academic Delinquency): failing-subject counts, not unit share.
 // 1 failing subject = warning; 2 dropped/failed = cannot take requisites next
 // sem; 3+ but <50% = probation; 50-75% = suggested shift; >75% = disqualified.
+// A student on probation who drops/fails 2 more is dropped or disqualified.
 // Midyears and a 4.00 still open for removal are left out.
 function standingFor(courses) {
   const sems = new Map();
@@ -240,14 +241,22 @@ function standingFor(courses) {
   const share = last.failed / last.total;
   const droppedOrFailed = last.failed + last.dropped;
   let level = null;
-  if (last.failed >= 1 || droppedOrFailed >= 1) {
-    if (last.failed > 0 && share > 0.75) level = 'barred';
-    else if (prevProbation && last.failed >= 2) level = share >= 0.5 ? 'barred' : 'dropped';
-    else if (last.failed >= 3) level = share >= 0.5 ? 'dropped' : 'probation';
-    else if (droppedOrFailed >= 2) level = 'restricted';
-    else level = 'warning';
+  let reason = null;
+  if (last.failed > 0 && share > 0.75) {
+    level = 'barred'; reason = 'share-over-75';
+  } else if (prevProbation && droppedOrFailed >= 2) {
+    if (share >= 0.5) { level = 'barred'; reason = 'probation-barred'; }
+    else { level = 'dropped'; reason = 'probation-escalation'; }
+  } else if (last.failed >= 2 && share >= 0.5) {
+    level = 'dropped'; reason = 'share-50-75';
+  } else if (last.failed >= 3) {
+    level = 'probation'; reason = 'probation';
+  } else if (droppedOrFailed >= 2) {
+    level = 'restricted'; reason = 'two-dropped-failed';
+  } else if (last.failed >= 1) {
+    level = 'warning'; reason = 'single-fail';
   }
-  return level ? { ...last, low: last.failed, units: last.total, level } : null;
+  return level ? { ...last, low: last.failed, units: last.total, level, reason } : null;
 }
 
 if (typeof module !== 'undefined' && module.exports) {

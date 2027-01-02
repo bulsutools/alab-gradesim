@@ -177,7 +177,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   } else {
     programSelect.replaceChildren(h('option', { value: '', disabled: true, selected: true }, 'Open ALAB SMS and refresh to load your curriculum'));
     programSelect.disabled = true;
-    document.body.classList.add('needs-program');
     $('programLabel').textContent = 'Open ALAB SMS and refresh';
   }
   // Track and specialization pickers follow whichever curriculum is active.
@@ -630,11 +629,13 @@ function calculateGWA(courses, excludedIds = new Set()) {
 }
 
 const STANDING = {
-  warning: 'A failing grade in one subject means a warning from your Dean (BulSU Student Handbook, Academic Delinquency).',
-  restricted: 'Two dropped or failing subjects mean you cannot enroll the requisite subjects next sem.',
+  'single-fail': 'A failing grade in one subject means a warning from your Dean (BulSU Student Handbook, Academic Delinquency).',
+  'two-dropped-failed': 'Two dropped or failing subjects mean you cannot enroll the requisite subjects next sem.',
   probation: 'Three or more failing subjects (under 50% of your load) puts you on probation next sem with a reduced load.',
-  dropped: 'Failing 50-75% of your subjects means you may be asked to shift to another course.',
-  barred: 'Failing more than 75% of your subjects (or 50%+ while on probation) means you may be disqualified from continuing.'
+  'share-50-75': 'Failing 50-75% of your subjects means you may be asked to shift to another course.',
+  'share-over-75': 'Failing more than 75% of your subjects means you may be disqualified from continuing.',
+  'probation-escalation': 'On probation, two dropped or failing subjects mean you may be dropped from your course.',
+  'probation-barred': 'On probation, failing 50% or more of your subjects means you may be disqualified from continuing.'
 };
 
 function displayHonorStatus(gwa, totalUnits) {
@@ -648,9 +649,32 @@ function displayHonorStatus(gwa, totalUnits) {
   const unitsShort = program && program.totalUnitsRequired ? passedUnits < 0.75 * program.totalUnitsRequired : false;
   $('honorStatus').replaceChildren(honorBadge(kind) || '',
     ...(lowGrade ? [h('p', { class: 'hint' }, 'Latin honors need at least 2.00 in every subject; one of your grades is below that.')] : []),
-    ...(unitsShort ? [h('p', { class: 'hint' }, `Latin honors need at least 75% of the program's units completed (${passedUnits} of ${program.totalUnitsRequired} so far).`)] : []),
-    ...(standing ? [h('p', { class: 'hint' }, `${standing.failed} of ${standing.total} subjects in ${standing.label} failed. ${STANDING[standing.level]}`)] : []),
+    ...(unitsShort ? [h('p', { class: 'hint' }, `Latin honors need at least 75% of the program's units completed (${passedUnits} of ${program.totalUnitsRequired} so far).`) ] : []),
+    ...(standing ? [h('p', { class: 'hint' }, `${standing.failed} failed, ${standing.dropped} dropped of ${standing.total} subjects in ${standing.label}. ${STANDING[standing.reason] || ''}`)] : []),
     ...(light.length ? [h('p', { class: 'hint' }, `${light.map(s => `${s.label} had ${s.units} units`).join(', and ')}. Latin honors need at least 15 units each sem, or the checklist's load when it's lower, unless your college accepted a reason such as health.`)] : []));
+}
+
+// Year-level eligibility for BulSU scholar lists: 2nd year or higher, using the
+// curriculum year of the courses in the term (so a second-year student's
+// first-year sems don't qualify). Unknown year level is ineligible.
+function scholarYearEligible(courses) {
+  const current = Number(alabCurriculum && alabCurriculum.student && alabCurriculum.student.year_level);
+  if (!Number.isFinite(current) || current < 2) return false;
+  const map = new Map();
+  const blocks = alabCurriculum && alabCurriculum.curriculumData && alabCurriculum.curriculumData.blocks;
+  if (Array.isArray(blocks)) {
+    for (const b of blocks) {
+      const year = Number(b && b.year_level);
+      if (!Number.isFinite(year)) continue;
+      for (const s of (b.subjects || [])) {
+        const code = normalizeCourseCode(s && s.code);
+        if (code) map.set(code, year);
+      }
+    }
+  }
+  const years = courses.map(c => map.get(normalizeCourseCode(c.courseCode || c.code))).filter(Number.isFinite);
+  if (!years.length) return current >= 2;
+  return years.every(y => y >= 2);
 }
 
 // How a grade reads in a course row: text, tone class, and an icon if any.
@@ -717,10 +741,10 @@ function displayGradesList(gradesBySemester, allCourses, holds = new Set()) {
     // BulSU Gold Gear lists need 2nd year+, 15 academic units, no grade below
     // 2.00 in any subject, and no failing/4.00/INC in any course.
     let scholar = null;
-    const termCourses = currentView === 'year' ? courses : allCourses.filter(c => semKeyOf(c) === groupKey);
-    const yearLevel = alabCurriculum && alabCurriculum.student && alabCurriculum.student.year_level;
+    const termKeys = new Set(courses.map(c => semKeyOf(c)));
+    const termCourses = allCourses.filter(c => termKeys.has(semKeyOf(c)));
     const lowGrade = hasGradeBelowHonorFloor(termCourses);
-    if (yearLevel !== 1 && groupGWA.gwa > 0 && groupGWA.totalUnits >= 15 && !groupGWA.hasFailOrInc && !lowGrade && !courses.some(c => holds.has(semKeyOf(c)))) {
+    if (scholarYearEligible(termCourses) && groupGWA.gwa > 0 && groupGWA.totalUnits >= 15 && !groupGWA.hasFailOrInc && !lowGrade && ![...termKeys].some(k => holds.has(k))) {
       if (groupGWA.gwa <= 1.20) scholar = 'president';
       else if (groupGWA.gwa <= 1.75) scholar = 'dean';
     }
@@ -772,10 +796,12 @@ function calculateGroupGWA(courses) {
   courses.forEach(course => {
     if (excludedCourses.has(courseIdOf(course))) return;
 
-    if ((course.grade || '').toString().toUpperCase().trim() === 'INC') hasFailOrInc = true;
+    const gradeStr = (course.grade || '').toString().toUpperCase().trim();
+    if (gradeStr === 'INC' || gradeStr === 'UD') hasFailOrInc = true;
     const grade = gradeNumber(course.grade);
+    if (!isNaN(grade) && grade > 3.0) hasFailOrInc = true;
+    if (course.includeInGwa === false) return;
     if (isNaN(grade) || grade < 1.0 || grade > 5.0) return;
-    if (grade > 3.0) hasFailOrInc = true;
 
     const units = course.units || 0;
     if (units === 0) return;
@@ -1034,6 +1060,7 @@ function generateWrappedData(courses) {
     const gradeStr = (course.grade || '').toString().toUpperCase().trim();
     distinct.add(gradeStr);
     if (NON_NUMERIC_GRADES.includes(gradeStr)) return;
+    if (course.includeInGwa === false) return;
     const g = gradeNumber(course.grade);
     const u = course.units || 0;
     if (isNaN(g) || g < 1 || g > 5 || !u) return;
@@ -1093,8 +1120,7 @@ function generateThisSemPanel(data, courses, pick = data.semList.length - 1) {
   const taken = inSem.filter(c => !NON_GWA_PREFIX.test((c.courseCode || '').trim()));
   const group = calculateGroupGWA(taken);
   const held = inSem.some(c => NON_GWA_PREFIX.test((c.courseCode || '').trim()) && ((c.grade || '').toString().toUpperCase().trim() === 'INC' || gradeNumber(c.grade) > 3));
-  const yearLevel = alabCurriculum && alabCurriculum.student && alabCurriculum.student.year_level;
-  const scholar = yearLevel !== 1 && !held && !group.hasFailOrInc && !hasGradeBelowHonorFloor(inSem) && group.totalUnits >= 15
+  const scholar = scholarYearEligible(inSem) && !held && !group.hasFailOrInc && !hasGradeBelowHonorFloor(inSem) && group.totalUnits >= 15
     ? (group.gwa <= 1.20 ? "President's List" : group.gwa <= 1.75 ? "Dean's List" : null) : null;
   const g = sem.gwa;
   const title = scholar || (g <= 1.75 ? 'Uno-heavy sem'
@@ -1571,6 +1597,26 @@ function showSyncError(code) {
 
 // Asks the open portal tab to fetch grades now. The content script answers with
 // { ok, lastError, fetchedAt } and writes them to storage.
+async function refreshCurriculumFromStorage() {
+  const saved = await chrome.storage.local.get(['curriculumData', 'portal']);
+  alabCurriculum = saved.portal === 'alab' ? alabProgram(saved.curriculumData, isNonGwaCourseCode) : null;
+  const programSelect = $('programSelect');
+  if (alabCurriculum) {
+    const label = alabCurriculum.curriculumCode
+      ? `${alabCurriculum.name} (${alabCurriculum.curriculumCode})`
+      : alabCurriculum.name;
+    programSelect.replaceChildren(h('option', { value: 'ALAB', selected: true }, `${label} · live from ALAB SMS`));
+    programSelect.disabled = true;
+    $('programLabel').textContent = 'Your program';
+  } else {
+    programSelect.replaceChildren(h('option', { value: '', disabled: true, selected: true }, 'Open ALAB SMS and refresh to load your curriculum'));
+    programSelect.disabled = true;
+    $('programLabel').textContent = 'Open ALAB SMS and refresh';
+  }
+  updateTrackOptionsUI();
+  updateSpecializationUI();
+}
+
 async function refreshGrades() {
   const btns = document.querySelectorAll('#refreshBtn, .refresh-btn');
   btns.forEach(b => { b.disabled = true; });
@@ -1588,6 +1634,7 @@ async function refreshGrades() {
     }
     if (res && res.lastError) { showSyncError(res.lastError); return; }
     showSyncError(null);
+    await refreshCurriculumFromStorage();
     await loadGradesData();
   } finally {
     btns.forEach(b => { b.disabled = false; });
