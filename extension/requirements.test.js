@@ -244,8 +244,12 @@ assert.deepStrictEqual(lightSems([
   assert.strictEqual(standingFor([...semN(1251, 0), sem(1251, 'S', 3, 'Y 1', 'DRP')]), null);
   assert.strictEqual(standingFor([...semN(1251, 0), sem(1251, 'S', 3, 'Y 1', 'DRP'), sem(1251, 'S', 3, 'Y 2', 'DRP')]).level, 'restricted');
   const s = standingFor([...semN(1251, 0), sem(1253, 'Midyear', 3, 'M 1', '5.00'), sem(1251, 'S', 2, 'HK 12', '5.00'), sem(1251, 'S', 3, 'Y 1', 'INC'), sem(1251, 'S', 3, 'Y 2', '4.00')]);
-  assert.deepStrictEqual([s.level, s.low, s.units], ['warning', 1, 6]);
+  assert.deepStrictEqual([s.level, s.low, s.units], ['warning', 1, 8]);
   assert.strictEqual(standingFor([...semN(1251, 0), sem(1251, 'S', 3, 'Y 3', 'FDA')]).level, 'warning');
+  assert.strictEqual(standingFor([...semN(1251, 1), sem(1251, 'S', 3, 'U 1', ''), sem(1251, 'S', 3, 'U 2', ''), sem(1251, 'S', 3, 'U 3', '')]).level, 'warning');
+  assert.strictEqual(standingFor([...semN(1251, 1), sem(1251, 'S', 3, 'I 1', 'INC'), sem(1251, 'S', 3, 'I 2', 'INC'), sem(1251, 'S', 3, 'I 3', 'INC'), sem(1251, 'S', 3, 'I 4', 'INC')]).level, 'warning');
+  assert.strictEqual(standingFor([...semN(1251, 2, 4), sem(1251, 'S', 3, 'I 1', 'INC'), sem(1251, 'S', 3, 'I 2', 'INC'), sem(1251, 'S', 3, 'I 3', 'INC')]).level, 'restricted');
+  assert.strictEqual(standingFor([...semN(1251, 2, 4), sem(1251, 'S', 2, 'PE 10', 'P'), sem(1251, 'S', 2, 'NSTP 10', 'P')]).level, 'restricted');
   assert.strictEqual(standingFor([...semN(1251, 0), sem(1251, 'S', 3, 'Y 3', 'UD')]).level, 'warning');
   assert.strictEqual(gradeResult('UD'), 'failed');
   assert.strictEqual(gradeResult('FDA'), 'failed');

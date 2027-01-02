@@ -654,27 +654,18 @@ function displayHonorStatus(gwa, totalUnits) {
     ...(light.length ? [h('p', { class: 'hint' }, `${light.map(s => `${s.label} had ${s.units} units`).join(', and ')}. Latin honors need at least 15 units each sem, or the checklist's load when it's lower, unless your college accepted a reason such as health.`)] : []));
 }
 
-// Year-level eligibility for BulSU scholar lists: 2nd year or higher, using the
-// curriculum year of the courses in the term (so a second-year student's
-// first-year sems don't qualify). Unknown year level is ineligible.
+// Year-level eligibility for BulSU scholar lists: 2nd year or higher, using
+// the student's year in the term (current year_level minus academic-year
+// distance from the latest term). Unknown year/term is ineligible.
 function scholarYearEligible(courses) {
   const current = Number(alabCurriculum && alabCurriculum.student && alabCurriculum.student.year_level);
   if (!Number.isFinite(current) || current < 2) return false;
-  const map = new Map();
-  const blocks = alabCurriculum && alabCurriculum.curriculumData && alabCurriculum.curriculumData.blocks;
-  if (Array.isArray(blocks)) {
-    for (const b of blocks) {
-      const year = Number(b && b.year_level);
-      if (!Number.isFinite(year)) continue;
-      for (const s of (b.subjects || [])) {
-        const code = normalizeCourseCode(s && s.code);
-        if (code) map.set(code, year);
-      }
-    }
-  }
-  const years = courses.map(c => map.get(normalizeCourseCode(c.courseCode || c.code))).filter(Number.isFinite);
-  if (!years.length) return current >= 2;
-  return years.every(y => y >= 2);
+  const allAbs = (window.gradesData?.courses || []).map(c => amisTermToAbs(c.termId)).filter(v => v != null);
+  const termAbs = courses.map(c => amisTermToAbs(c.termId)).filter(v => v != null);
+  if (!termAbs.length) return false;
+  const latestAbs = allAbs.length ? Math.max(...allAbs) : Math.max(...termAbs);
+  const currentAy = Math.floor(latestAbs / 3);
+  return termAbs.every(abs => current - (currentAy - Math.floor(abs / 3)) >= 2);
 }
 
 // How a grade reads in a course row: text, tone class, and an icon if any.

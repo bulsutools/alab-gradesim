@@ -211,29 +211,32 @@ function lightSems(courses) {
 }
 
 // Scholastic standing after the latest regular sem, from the BulSU Student
-// Handbook (Academic Delinquency): failing-subject counts, not unit share.
-// 1 failing subject = warning; 2 dropped/failed = cannot take requisites next
-// sem; 3+ but <50% = probation; 50-75% = suggested shift; >75% = disqualified.
-// A student on probation who drops/fails 2 more is dropped or disqualified.
-// Midyears and a 4.00 still open for removal are left out.
+// Handbook (Academic Delinquency): failing-subject counts over enrolled
+// subjects, not unit share. 1 failing subject = warning; 2 dropped/failed =
+// cannot take requisites next sem; 3+ but <50% = probation; 50-75% = suggested
+// shift; >75% = disqualified. A student on probation who drops/fails 2 more is
+// dropped or disqualified. Midyears are left out; ungraded/INC/4.00 rows count
+// as enrolled subjects in a term that has at least one final result.
 function standingFor(courses) {
   const sems = new Map();
   courses.forEach(c => {
     const abs = amisTermToAbs(c.termId);
+    if (abs == null || abs % 3 === 2) return;
     const raw = (c.grade || '').toString().toUpperCase().trim();
-    if (abs == null || abs % 3 === 2 || !raw || raw === 'INC') return;
     const n = raw === 'FDA' ? 5 : parseFloat(raw);
-    if (n === 4) return;
     const isDropped = raw === 'DRP' || raw === 'D';
-    const isFailed = raw === 'FDA' || raw === 'UD' || (!isNaN(n) && n > 3);
-    if (!isDropped && !isFailed && isNaN(n)) return;
-    const sem = sems.get(abs) || { label: c.term, abs, total: 0, failed: 0, dropped: 0 };
+    const isFailed = raw === 'FDA' || raw === 'UD' || (!isNaN(n) && n > 3 && n !== 4);
+    const isPassingNumeric = !isNaN(n) && n <= 3;
+    const isPassingNonNumeric = raw === 'S' || raw === 'P';
+    const hasFinal = isFailed || isDropped || isPassingNumeric || isPassingNonNumeric;
+    const sem = sems.get(abs) || { label: c.term, abs, total: 0, failed: 0, dropped: 0, hasFinal: false };
     sem.total += 1;
     if (isDropped) sem.dropped += 1;
     else if (isFailed) sem.failed += 1;
+    if (hasFinal) sem.hasFinal = true;
     sems.set(abs, sem);
   });
-  const ordered = [...sems.values()].filter(s => s.total > 0).sort((a, b) => a.abs - b.abs);
+  const ordered = [...sems.values()].filter(s => s.total > 0 && s.hasFinal).sort((a, b) => a.abs - b.abs);
   const last = ordered[ordered.length - 1];
   if (!last) return null;
   const prev = ordered[ordered.length - 2];
