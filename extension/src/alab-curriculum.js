@@ -78,6 +78,8 @@ function alabProgram(curriculumData, isNonGwa) {
     code: 'ALAB',
     name,
     curriculumCode: program.code || '',
+    student: curriculumData.student || null,
+    curriculumData,
     available: true,
     live: true,
     totalUnitsRequired: rows.filter(r => !nonGwa(r.code)).reduce((sum, r) => sum + r.units, 0),

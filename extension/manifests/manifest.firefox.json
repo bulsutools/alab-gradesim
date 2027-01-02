@@ -4,8 +4,8 @@
   "version": "2.1.0",
   "browser_specific_settings": {
     "gecko": {
-      "id": "elbigradesim@stimmie.dev",
-      "strict_min_version": "109.0",
+      "id": "{fef4ceef-a8cf-4b7d-ac50-4e1164bf6287}",
+      "strict_min_version": "140.0",
       "data_collection_permissions": {
         "required": [
           "none"
@@ -13,7 +13,7 @@
       }
     },
     "gecko_android": {
-      "strict_min_version": "120.0"
+      "strict_min_version": "142.0"
     }
   },
   "description": "BulSU GWA calculator and Latin honors simulator, with a planner for your remaining courses. Reads grades from ALAB SMS; your data stays on your device.",
@@ -21,8 +21,6 @@
     "storage"
   ],
   "host_permissions": [
-    "https://amis.uplb.edu.ph/*",
-    "https://api-amis.uplb.edu.ph/*",
     "https://alabsms.bulsu.edu.ph/*",
     "https://alabsms-server.bulsu.edu.ph/*"
   ],
@@ -47,15 +45,6 @@
     ]
   },
   "content_scripts": [
-    {
-      "matches": [
-        "https://amis.uplb.edu.ph/*"
-      ],
-      "js": [
-        "content.js"
-      ],
-      "run_at": "document_idle"
-    },
     {
       "matches": [
         "https://gradesim.bulsu.tools/*"

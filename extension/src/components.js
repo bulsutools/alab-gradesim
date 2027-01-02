@@ -132,8 +132,8 @@ function honorBadge(kind) {
     summa: ['Summa cum laude track', 'strong'],
     magna: ['Magna cum laude track', 'brand'],
     cum: ['Cum laude track', 'brand'],
-    university: ['University Scholar', 'strong'],
-    college: ['College Scholar', 'brand'],
+    president: ["President's List", 'strong'],
+    dean: ["Dean's List", 'brand'],
   };
   return map[kind] ? badge(map[kind][0], { tone: map[kind][1], icon: 'award' }) : null;
 }

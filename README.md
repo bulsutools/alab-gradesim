@@ -6,7 +6,7 @@ Not affiliated with BulSU. Unofficial estimate. INC/DRP may not reflect correctl
 
 ## Get it
 
-The extension is not published to the app stores yet. Load a build from source:
+The extension is published on Firefox Add-ons; Chrome and Edge listings are pending. Load a build from source:
 
 ```sh
 bash extension/build.sh all       # chrome, firefox and opera
@@ -24,7 +24,7 @@ No extension? The web app at [gradesim.bulsu.tools](https://gradesim.bulsu.tools
 - Shows your Latin honors standing and the average you need on your remaining units
 - Lists your grades by semester or year, with per-term scholar status
 - Lets you leave courses out of the GWA and record substitutions
-- Plans your remaining courses term by term on a curriculum map, using real prerequisites. The curriculum data is still the upstream UPLB catalog; BulSU curricula are pending
+- Plans your remaining courses term by term on a curriculum map, using real prerequisites from your live ALAB SMS curriculum
 - Keeps your enrolled classes and schedule for the current term
 - Backs up and restores all your data as a JSON file, and clears it with one button
 

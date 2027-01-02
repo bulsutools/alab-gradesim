@@ -7,8 +7,6 @@
     "storage"
   ],
   "host_permissions": [
-    "https://amis.uplb.edu.ph/*",
-    "https://api-amis.uplb.edu.ph/*",
     "https://alabsms.bulsu.edu.ph/*",
     "https://alabsms-server.bulsu.edu.ph/*"
   ],
@@ -31,15 +29,6 @@
     "service_worker": "background.js"
   },
   "content_scripts": [
-    {
-      "matches": [
-        "https://amis.uplb.edu.ph/*"
-      ],
-      "js": [
-        "content.js"
-      ],
-      "run_at": "document_idle"
-    },
     {
       "matches": [
         "https://alabsms.bulsu.edu.ph/*"
